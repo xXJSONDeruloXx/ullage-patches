@@ -1,0 +1,29 @@
+# ullage-patches
+
+Small, reproducible patch sets for the upstream projects that Ullage may need on macOS.
+
+Ullage itself remains the launcher and Steam integration layer. This repository is deliberately separate so upstream-sensitive Wine/Proton portability work can be reviewed, rebased, and discarded without making the main launcher repository a fork of a large dependency.
+
+## Policy
+
+- Pin every patch set to an exact upstream commit.
+- Keep patches hand-authored and narrowly scoped.
+- Do not vendor Wine, Proton, lsteamclient, DXMT, Steamworks SDK output, runtime bundles, or machine-specific paths here.
+- Treat generated files as build outputs; regenerate them from the pinned source.
+- Fork a project only when a durable behavioral change cannot be maintained as a small patch series.
+
+The current target is an experimental macOS portability layer for the Wine tree embedded by Valve Proton. It disables Linux-only fsync/ntsync paths where necessary, supplies the macOS loader/compiler guards, and enables Proton's existing `dlls/lsteamclient` build input. It is not an upstream-ready Proton port.
+
+## Usage
+
+The patch set expects a clean checkout of the pinned Wine source, including the `dlls/lsteamclient` source supplied by the matching Proton source tree:
+
+```sh
+./scripts/apply-wine-macos.sh /path/to/wine
+```
+
+Use `./scripts/verify.sh` to check repository structure and patch applicability against a checkout. The scripts never assume a user, Steam library, game, prefix, or runtime location.
+
+## Relationship to Ullage
+
+The launcher contract and Steam appcache mapping live in [Ullage](https://github.com/xXJSONDeruloXx/ullage). This repository only records dependency changes needed to produce a compatible Wine/lsteamclient runtime. The pinned source and patch series are the provenance boundary between those projects.

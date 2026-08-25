@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "name": "ullage-patches",
+  "targets": [
+    {
+      "name": "proton-wine-macos",
+      "upstream": "https://github.com/ValveSoftware/wine",
+      "base_commit": "dc26e61847081a1b5cb0733dc30feba6ee575482",
+      "patch_series": "patches/proton-wine-macos/series",
+      "source_note": "The matching Proton checkout supplies dlls/lsteamclient; it is intentionally not duplicated here."
+    }
+  ]
+}

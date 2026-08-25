@@ -1,0 +1,283 @@
+diff --git a/configure.ac b/configure.ac
+index 370857c..01383a4 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -2912,6 +2912,7 @@ WINE_CONFIG_MAKEFILE(dlls/localspl)
+ WINE_CONFIG_MAKEFILE(dlls/localspl/tests)
+ WINE_CONFIG_MAKEFILE(dlls/localui)
+ WINE_CONFIG_MAKEFILE(dlls/localui/tests)
++WINE_CONFIG_MAKEFILE(dlls/lsteamclient)
+ WINE_CONFIG_MAKEFILE(dlls/lz32)
+ WINE_CONFIG_MAKEFILE(dlls/lz32/tests)
+ WINE_CONFIG_MAKEFILE(dlls/lzexpand.dll16)
+diff --git a/dlls/ntdll/Makefile.in b/dlls/ntdll/Makefile.in
+index 38c865b..3c0dfa7 100644
+--- a/dlls/ntdll/Makefile.in
++++ b/dlls/ntdll/Makefile.in
+@@ -50,7 +50,6 @@ SOURCES = \
+ 	unix/debug.c \
+ 	unix/env.c \
+ 	unix/file.c \
+-	unix/fsync.c \
+ 	unix/loader.c \
+ 	unix/loadorder.c \
+ 	unix/process.c \
+diff --git a/dlls/ntdll/unix/fsync.h b/dlls/ntdll/unix/fsync.h
+index 3dfdd91..d9310d8 100644
+--- a/dlls/ntdll/unix/fsync.h
++++ b/dlls/ntdll/unix/fsync.h
+@@ -18,6 +18,8 @@
+  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+  */
+ 
++#ifdef __linux__
++
+ extern void fsync_init( DWORD pid );
+ extern NTSTATUS fsync_close( HANDLE handle );
+ 
+@@ -45,3 +47,37 @@ static inline int do_fsync(void)
+ {
+     return fsync_enabled;
+ }
++
++#else
++
++/* Proton's fsync backend is Linux-specific.  Keep the normal Wine
++ * synchronization path active when this fork is built for macOS. */
++static int fsync_enabled;
++static inline void fsync_init( DWORD pid ) { (void)pid; }
++static inline NTSTATUS fsync_close( HANDLE handle ) { (void)handle; return STATUS_NOT_IMPLEMENTED; }
++static inline NTSTATUS fsync_release_semaphore( HANDLE handle, ULONG count, ULONG *prev )
++{ (void)handle; (void)count; (void)prev; return STATUS_NOT_IMPLEMENTED; }
++static inline NTSTATUS fsync_query_semaphore( HANDLE handle, void *info )
++{ (void)handle; (void)info; return STATUS_NOT_IMPLEMENTED; }
++static inline NTSTATUS fsync_set_event( HANDLE handle, LONG *prev )
++{ (void)handle; (void)prev; return STATUS_NOT_IMPLEMENTED; }
++static inline NTSTATUS fsync_reset_event( HANDLE handle, LONG *prev )
++{ (void)handle; (void)prev; return STATUS_NOT_IMPLEMENTED; }
++static inline NTSTATUS fsync_pulse_event( HANDLE handle, LONG *prev )
++{ (void)handle; (void)prev; return STATUS_NOT_IMPLEMENTED; }
++static inline NTSTATUS fsync_query_event( HANDLE handle, void *info )
++{ (void)handle; (void)info; return STATUS_NOT_IMPLEMENTED; }
++static inline NTSTATUS fsync_release_mutex( HANDLE handle, LONG *prev )
++{ (void)handle; (void)prev; return STATUS_NOT_IMPLEMENTED; }
++static inline NTSTATUS fsync_query_mutex( HANDLE handle, void *info )
++{ (void)handle; (void)info; return STATUS_NOT_IMPLEMENTED; }
++static inline NTSTATUS fsync_wait_objects( DWORD count, const HANDLE *handles,
++                                           BOOLEAN wait_any, BOOLEAN alertable,
++                                           const LARGE_INTEGER *timeout )
++{ (void)count; (void)handles; (void)wait_any; (void)alertable; (void)timeout; return STATUS_NOT_IMPLEMENTED; }
++static inline NTSTATUS fsync_signal_and_wait( HANDLE signal, HANDLE wait,
++                                              BOOLEAN alertable, const LARGE_INTEGER *timeout )
++{ (void)signal; (void)wait; (void)alertable; (void)timeout; return STATUS_NOT_IMPLEMENTED; }
++static inline int do_fsync(void) { return fsync_enabled; }
++
++#endif
+diff --git a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
+index f8aa468..3c14ebd 100644
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -38,7 +38,11 @@
+ #include <sys/mman.h>
+ #include <sys/wait.h>
+ #include <unistd.h>
+-#include <malloc.h>
++#ifdef __APPLE__
++# include <stdlib.h>
++#else
++# include <malloc.h>
++#endif
+ #include <dlfcn.h>
+ #ifdef HAVE_PWD_H
+ # include <pwd.h>
+@@ -2451,7 +2455,9 @@ static void start_main_thread(void)
+     set_thread_teb( teb );
+ #endif
+ 
++#ifndef __APPLE__
+     mallopt( M_PERTURB, 0xff );
++#endif
+     init_startup_info();
+     *(ULONG_PTR *)&peb->CloudFileFlags = get_image_address();
+     set_load_order_app_name( main_wargv[0] );
+@@ -2460,7 +2466,9 @@ static void start_main_thread(void)
+     load_ntdll();
+     load_wow64_ntdll( main_image_info.Machine );
+     load_apiset_dll();
++#ifndef __APPLE__
+     mallopt( M_PERTURB, 0 );
++#endif
+     server_init_process_done();
+ }
+ 
+diff --git a/dlls/ntdll/unix/signal_x86_64.c b/dlls/ntdll/unix/signal_x86_64.c
+index 110404c..21e1c0b 100644
+--- a/dlls/ntdll/unix/signal_x86_64.c
++++ b/dlls/ntdll/unix/signal_x86_64.c
+@@ -2279,7 +2279,7 @@ __ASM_GLOBAL_FUNC( dump_syscall_fault_return,
+                    "movq %rdi,%rsp\n\t"
+                    "movq %rsi,%rax\n\t"
+                    "movq %rdx,%r13\n\t"
+-                   "jmp %rcx")
++                   "jmpq *%rcx")
+ 
+ 
+ static void dump_syscall_fault( CONTEXT *context, DWORD exc_code )
+@@ -3197,7 +3197,14 @@ void signal_init_process(void)
+ 
+ void set_thread_teb( TEB *teb )
+ {
++#if defined(__linux__)
+     arch_prctl( ARCH_SET_GS, teb );
++#elif defined(__APPLE__)
++    /* The macOS path installs the TEB base while creating the syscall frame. */
++    (void)teb;
++#else
++# error Please define setting %gs for your architecture
++#endif
+ }
+ 
+ /***********************************************************************
+diff --git a/dlls/ntdll/unix/sync.c b/dlls/ntdll/unix/sync.c
+index 67ab945..6f2c89c 100644
+--- a/dlls/ntdll/unix/sync.c
++++ b/dlls/ntdll/unix/sync.c
+@@ -61,7 +61,9 @@
+ # include <sys/event.h>
+ #endif
+ 
++#ifdef __linux__
+ # include "ntsync_tmp.h"
++#endif
+ 
+ #include "ntstatus.h"
+ #define WIN32_NO_STATUS
+diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
+index 1821c6e..98db25d 100644
+--- a/dlls/ntdll/unix/system.c
++++ b/dlls/ntdll/unix/system.c
+@@ -765,8 +765,18 @@ void init_shared_data_cpuinfo( KUSER_SHARED_DATA *data )
+ 
+ #endif /* End architecture specific feature detection for CPUs */
+ 
++#ifdef __APPLE__
++static void fill_performance_core_info(void) { }
++static BOOL sysfs_parse_bitmap(const char *filename, ULONG_PTR *mask)
++{
++    (void)filename;
++    (void)mask;
++    return FALSE;
++}
++#else
+ static void fill_performance_core_info(void);
+ static BOOL sysfs_parse_bitmap(const char *filename, ULONG_PTR *mask);
++#endif
+ 
+ static ULONG popcount( ULONG val )
+ {
+diff --git a/server/fsync.c b/server/fsync.c
+index 7d3ec64..73a7200 100644
+--- a/server/fsync.c
++++ b/server/fsync.c
+@@ -19,6 +19,44 @@
+  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+  */
+ 
++#ifdef __APPLE__
++
++#include "config.h"
++#include "handle.h"
++#include "request.h"
++
++int do_fsync_cached;
++
++int fsync_check_support(void)
++{
++    return 0;
++}
++
++void fsync_init(void) { }
++unsigned int fsync_alloc_shm( int low, int high )
++{
++    (void)low;
++    (void)high;
++    return 0;
++}
++void fsync_free_shm_idx( int shm_idx ) { (void)shm_idx; }
++int fsync_grab_shm_idx( unsigned int shm_idx ) { (void)shm_idx; return -1; }
++void fsync_set_event( unsigned int shm_idx ) { (void)shm_idx; }
++void fsync_reset_event( unsigned int shm_idx ) { (void)shm_idx; }
++void fsync_abandon_mutex( unsigned int shm_idx, thread_id_t tid )
++{
++    (void)shm_idx;
++    (void)tid;
++}
++void fsync_cleanup_process_shm_indices( process_id_t id ) { (void)id; }
++
++DECL_HANDLER(fsync_free_shm_idx)
++{
++    (void)req;
++}
++
++#else
++
+ #include "config.h"
+ 
+ #include <errno.h>
+@@ -366,3 +404,5 @@ DECL_HANDLER(fsync_free_shm_idx)
+     }
+     fsync_free_shm_idx( req->shm_idx );
+ }
++
++#endif
+diff --git a/server/fsync.h b/server/fsync.h
+index c24e23b..930339e 100644
+--- a/server/fsync.h
++++ b/server/fsync.h
+@@ -18,6 +18,8 @@
+  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+  */
+ 
++#ifdef __linux__
++
+ extern void fsync_init(void);
+ extern unsigned int fsync_alloc_shm( int low, int high );
+ extern void fsync_free_shm_idx( int shm_idx );
+@@ -37,3 +39,23 @@ static inline int do_fsync(void)
+     if (do_fsync_cached != -1) return do_fsync_cached;
+     return (do_fsync_cached = fsync_check_support());
+ }
++
++#else
++
++/* Proton's server-side fsync backend is Linux-specific. */
++static int do_fsync_cached;
++static inline int fsync_check_support(void) { return 0; }
++static inline int do_fsync(void) { return 0; }
++static inline void fsync_init(void) { }
++static inline unsigned int fsync_alloc_shm( int low, int high )
++{ (void)low; (void)high; return 0; }
++static inline void fsync_free_shm_idx( int shm_idx ) { (void)shm_idx; }
++static inline int fsync_grab_shm_idx( unsigned int shm_idx )
++{ (void)shm_idx; return -1; }
++static inline void fsync_set_event( unsigned int shm_idx ) { (void)shm_idx; }
++static inline void fsync_reset_event( unsigned int shm_idx ) { (void)shm_idx; }
++static inline void fsync_abandon_mutex( unsigned int shm_idx, thread_id_t tid )
++{ (void)shm_idx; (void)tid; }
++static inline void fsync_cleanup_process_shm_indices( process_id_t id ) { (void)id; }
++
++#endif
+diff --git a/server/inproc_sync.c b/server/inproc_sync.c
+index a7020ef..0bfe3cc 100644
+--- a/server/inproc_sync.c
++++ b/server/inproc_sync.c
+@@ -36,7 +36,9 @@
+ 
+ #include "fsync.h"
+ 
++#ifdef __linux__
+ #include "ntsync_tmp.h"
++#endif
+ 
+ #ifdef NTSYNC_IOC_EVENT_READ
+ 
