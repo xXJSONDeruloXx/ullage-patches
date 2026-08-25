@@ -1,6 +1,14 @@
 {
   "schema": 1,
   "name": "ullage-patches",
+  "runtime_helpers": [
+    {
+      "name": "steamclient64-forwarder",
+      "source": "runtime/steamclient64-forwarder.c",
+      "build_script": "scripts/build-steamclient64-forwarder.sh",
+      "stage_script": "scripts/stage-steamclient64-forwarder.sh"
+    }
+  ],
   "targets": [
     {
       "name": "proton-wine-macos",

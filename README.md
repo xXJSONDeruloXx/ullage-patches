@@ -27,3 +27,25 @@ Use `./scripts/verify.sh` to check repository structure and patch applicability 
 ## Relationship to Ullage
 
 The launcher contract and Steam appcache mapping live in [Ullage](https://github.com/xXJSONDeruloXx/ullage). This repository only records dependency changes needed to produce a compatible Wine/lsteamclient runtime. The pinned source and patch series are the provenance boundary between those projects.
+
+## 64-bit Steamworks forwarder
+
+The Proton lsteamclient PE image is named `lsteamclient.dll`. Some 64-bit
+Steamworks DLLs ask Wine to load that image as `steamclient64.dll`; with the
+current macOS Wine loader this alias can stall inside `CreateInterface` before
+`SteamAPI_Init` returns. The small forwarder in `runtime/` keeps lsteamclient
+under its canonical name and forwards only `CreateInterface`.
+
+Build it into the Ullage bridge runtime and stage it in each 64-bit prefix:
+
+```sh
+./scripts/build-steamclient64-forwarder.sh \
+  /path/to/bridge-root/x86_64-windows/steamclient64.dll
+./scripts/stage-steamclient64-forwarder.sh \
+  /path/to/prefix \
+  /path/to/bridge-root/x86_64-windows/steamclient64.dll
+```
+
+The staging helper preserves an existing DLL as `steamclient64.dll.original`
+the first time it replaces one. Ullage verifies that the staged target matches
+the bridge artifact and never overwrites it during a launch.
