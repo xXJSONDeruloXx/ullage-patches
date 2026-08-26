@@ -12,5 +12,9 @@ patch_root=$script_root/../patches/proton-wine-macos
 
 git -C "$wine_root" diff --quiet
 git -C "$wine_root" diff --cached --quiet
-git -C "$wine_root" apply --check "$patch_root/0001-macos-portability-and-lsteamclient-build.patch"
-git -C "$wine_root" apply "$patch_root/0001-macos-portability-and-lsteamclient-build.patch"
+
+while IFS= read -r patch_name || [ -n "$patch_name" ]; do
+    [ -z "$patch_name" ] && continue
+    git -C "$wine_root" apply --check "$patch_root/$patch_name"
+    git -C "$wine_root" apply "$patch_root/$patch_name"
+done < "$patch_root/series"

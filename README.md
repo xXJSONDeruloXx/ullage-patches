@@ -12,7 +12,7 @@ Ullage itself remains the launcher and Steam integration layer. This repository 
 - Treat generated files as build outputs; regenerate them from the pinned source.
 - Fork a project only when a durable behavioral change cannot be maintained as a small patch series.
 
-The current target is an experimental macOS portability layer for the Wine tree embedded by Valve Proton. It disables Linux-only fsync/ntsync paths where necessary, supplies the macOS loader/compiler guards, and enables Proton's existing `dlls/lsteamclient` build input. It is not an upstream-ready Proton port.
+The current target is an experimental macOS portability layer for the Wine tree embedded by Valve Proton. It disables Linux-only fsync/ntsync paths where necessary, supplies the macOS loader/compiler guards, and enables Proton's existing `dlls/lsteamclient` build input. It is not an upstream-ready Proton port. The second patch accounts for the macOS Steam client omitting two Linux-side helper exports and keeps the sidecar source self-contained when compiling against the macOS SDK. A matching Proton `lsteamclient` source tree must be supplied under the Wine checkout's `dlls/lsteamclient` path before applying the series.
 
 ## Usage
 
