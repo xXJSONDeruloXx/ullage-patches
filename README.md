@@ -49,3 +49,32 @@ Build it into the Ullage bridge runtime and stage it in each 64-bit prefix:
 The staging helper preserves an existing DLL as `steamclient64.dll.original`
 the first time it replaces one. Ullage verifies that the staged target matches
 the bridge artifact and never overwrites it during a launch.
+
+## Versioned bridge packages
+
+The generated bridge package contains the four small lsteamclient/forwarder
+outputs and a JSON manifest with their sizes, SHA-256 digests, and the exact
+`ullage-patches` commit that produced the package. It does not contain Wine,
+GPTK/D3DMetal, native Steam, or a prefix.
+
+After building the required outputs, create a package with:
+
+```sh
+./scripts/package-bridge-runtime.sh \
+  2026.08.26-1 \
+  /path/to/bridge-root \
+  /path/to/ullage-bridge-runtime-2026.08.26-1.tar.gz
+```
+
+Extract the archive and let Ullage verify and stage it atomically under
+`~/.ullage`:
+
+```sh
+tar -xzf ullage-bridge-runtime-2026.08.26-1.tar.gz
+ullagectl runtime install \
+  --manifest ullage-bridge-runtime-2026.08.26-1/manifest.json
+ullagectl runtime verify
+```
+
+The release asset is intentionally separate from this source repository so
+the patch set remains reviewable and does not vendor generated binaries.

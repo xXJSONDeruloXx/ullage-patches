@@ -9,6 +9,20 @@
       "stage_script": "scripts/stage-steamclient64-forwarder.sh"
     }
   ],
+  "runtime_packages": [
+    {
+      "id": "macos-x86_64-lsteamclient",
+      "artifact_root": "bridge",
+      "package_script": "scripts/package-bridge-runtime.sh",
+      "required_artifacts": [
+        "x86_64-unix/lsteamclient.so",
+        "i386-windows/lsteamclient.dll",
+        "x86_64-windows/lsteamclient.dll",
+        "x86_64-windows/steamclient64.dll"
+      ],
+      "source_note": "Generated packages contain only bridge outputs; Wine and GPTK remain host-provided."
+    }
+  ],
   "targets": [
     {
       "name": "proton-wine-macos",
