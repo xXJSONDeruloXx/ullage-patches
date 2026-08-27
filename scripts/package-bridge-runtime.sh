@@ -23,6 +23,7 @@ esac
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 python3 - "$repo_root" "$bridge_root" "$version" "$output" <<'PY'
 import hashlib
+import gzip
 import json
 import os
 import shutil
@@ -51,6 +52,26 @@ def digest(path):
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             value.update(chunk)
     return value.hexdigest()
+
+
+def add_deterministic(archive, path, arcname):
+    info = archive.gettarinfo(str(path), arcname=arcname)
+    info.uid = 0
+    info.gid = 0
+    info.uname = ""
+    info.gname = ""
+    info.mtime = 0
+    if info.isdir():
+        info.mode = 0o755
+        archive.addfile(info)
+        for child in sorted(path.iterdir(), key=lambda item: item.name):
+            add_deterministic(archive, child, f"{arcname}/{child.name}")
+        return
+    if not info.isreg():
+        raise SystemExit(f"unsupported package entry: {path}")
+    info.mode = 0o644
+    with path.open("rb") as stream:
+        archive.addfile(info, stream)
 
 
 try:
@@ -92,7 +113,7 @@ try:
             raise SystemExit(f"required bridge artifact is missing or a symlink: {source_file}")
         destination = package_bridge / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source_file, destination)
+        shutil.copyfile(source_file, destination)
         artifacts.append(
             {
                 "path": relative,
@@ -116,8 +137,10 @@ try:
         json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     output.parent.mkdir(parents=True, exist_ok=True)
-    with tarfile.open(output, "w:gz") as archive:
-        archive.add(package_root, arcname=package_name)
+    with output.open("wb") as stream:
+        with gzip.GzipFile(fileobj=stream, mode="wb", filename="", mtime=0) as compressed:
+            with tarfile.open(fileobj=compressed, mode="w") as archive:
+                add_deterministic(archive, package_root, package_name)
 finally:
     shutil.rmtree(temporary, ignore_errors=True)
 
